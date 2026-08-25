@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Dashboard - Fortune Jackpot</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; max-width: 900px; }
+    .card { border: 1px solid #ccc; padding: 15px; margin-bottom: 15px; border-radius: 5px; }
+    .hidden { display: none; }
+    label { font-weight: bold; }
+    .nav { margin-bottom: 20px; }
+    .nav a { margin-right: 15px; font-weight: bold; text-decoration: none; color: #0066cc; }
+    .match-row { display: flex; gap: 10px; margin-bottom: 8px; align-items: center; }
+    .match-row input { padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
+    .btn-remove { background: #d9534f; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+    .btn-add { background: #5cb85c; color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; margin-top: 10px; }
+    .status-badge { color: green; font-size: 0.85em; margin-left: 10px; }
+    
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    th { background-color: #f2f2f2; }
+    .revenue-card { background: #e7f3fe; border-left: 6px solid #2196F3; padding: 15px; margin-bottom: 15px; }
+    .btn-confirm { background: #0275d8; color: white; border: none; padding: 5px 10px; border-radius: 3px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <div class="nav">
+    <a href="index.html">Play (Home)</a>
+    <a href="redeem.html">Redeem Ticket</a>
+    <a href="admin.html">Admin Setup</a>
+  </div>
+
+  <h2>Admin Management Portal</h2>
+
+  <!-- Password Verification -->
+  <div id="loginCard" class="card">
+    <h3>Admin Login</h3>
+    <label for="adminPass">Enter Password:</label><br><br>
+    <input type="password" id="adminPass">
+    <button onclick="checkAdmin()">Login</button>
+  </div>
+
+  <!-- Admin Panel -->
+  <div id="adminPanel" class="hidden">
+    
+    <!-- Real Time Daily Revenue Display -->
+    <div class="revenue-card">
+      <h3 style="margin: 0 0 5px 0;">Real-Time Financial Summary</h3>
+      <p style="font-size: 1.3em; margin: 0;">
+        Today's Revenue: <strong style="color: green;" id="todayRevenue">₦0</strong> | 
+        Total Revenue: <strong style="color: #0066cc;" id="totalRevenue">₦0</strong>
+      </p>
+    </div>
+
+    <!-- Customer Incoming Orders -->
+    <div class="card">
+      <h3>1. Orders & Payment Ledger</h3>
+      <p style="font-size:0.9em; color:#555;">Confirm payment from WhatsApp orders here to update calculations and issue codes.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Order ID / Time</th>
+            <th>Punter</th>
+            <th>Matches</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="orderLedgerBody">
+          <!-- Incoming orders populated dynamically -->
+        </tbody>
+      </table>
+    </div>
+    
+    <!-- Structured Matches Grid -->
+    <div class="card">
+      <h3>2. Engine Setup (Daily Matches) <span id="autoSaveStatus" class="status-badge"></span></h3>
+      <div id="matchesContainer"></div>
+
+      <button class="btn-add" onclick="addMatchRow()">+ Add Match Row</button>
+      <br><br>
+      <button onclick="activateEngine()" style="padding: 8px 15px; background: #0275d8; color: white; border: none; border-radius: 4px; cursor: pointer;">
+        Shuffle & Activate Engine
+      </button>
+      <p id="engineStatus"></p>
+    </div>
+
+  </div>
+
+  <script>
+    const ADMIN_PASSWORD = "admin";
+    const TICKET_SECRET = "FJ_KEY_";
+
+    function checkAdmin() {
+      const pass = document.getElementById('adminPass').value;
+      if (pass === ADMIN_PASSWORD) {
+        document.getElementById('loginCard').classList.add('hidden');
+        document.getElementById('adminPanel').classList.remove('hidden');
+        loadSavedInputs();
+        loadOrdersAndRevenue();
+      } else {
+        alert("Incorrect password!");
+      }
+    }
+
+    function addMatchRow(date = '', time = '', teams = '', fortune = '') {
+      const container = document.getElementById('matchesContainer');
+      const row = document.createElement('div');
+      row.className = 'match-row';
+      row.innerHTML = `
+        <input type="date" class="m-date" value="${date}" oninput="autoSaveDraft()">
+        <input type="time" class="m-time" value="${time}" oninput="autoSaveDraft()">
+        <input type="text" class="m-teams" placeholder="Match (e.g. Chelsea vs Arsenal)" value="${teams}" style="flex: 2;" oninput="autoSaveDraft()">
+        <input type="text" class="m-fortune" placeholder="Fortune (e.g. Home Win)" value="${fortune}" style="flex: 1;" oninput="autoSaveDraft()">
+        <button class="btn-remove" onclick="removeRow(this)">X</button>
+      `;
+      container.appendChild(row);
+      autoSaveDraft();
+    }
+
+    function removeRow(btn) {
+      btn.parentElement.remove();
+      autoSaveDraft();
+    }
+
+    function autoSaveDraft() {
+      const rows = document.querySelectorAll('.match-row');
+      const draftData = [];
+
+      rows.forEach(row => {
+        draftData.push({
+          date: row.querySelector('.m-date').value,
+          time: row.querySelector('.m-time').value,
+          teams: row.querySelector('.m-teams').value,
+          fortune: row.querySelector('.m-fortune').value
+        });
+      });
+
+      localStorage.setItem('fj_admin_draft', JSON.stringify(draftData));
+      
+      const status = document.getElementById('autoSaveStatus');
+      status.innerText = "Auto-saved";
+      setTimeout(() => { status.innerText = ""; }, 1500);
+    }
+
+    function loadSavedInputs() {
+      const savedDraft = JSON.parse(localStorage.getItem('fj_admin_draft') || '[]');
+      const container = document.getElementById('matchesContainer');
+      container.innerHTML = "";
+
+      if (savedDraft.length > 0) {
+        savedDraft.forEach(item => {
+          addMatchRow(item.date, item.time, item.teams, item.fortune);
+        });
+      } else {
+        addMatchRow();
+        addMatchRow();
+      }
+    }
+
+    function loadOrdersAndRevenue() {
+      const orders = JSON.parse(localStorage.getItem('fj_orders') || '[]');
+      const tbody = document.getElementById('orderLedgerBody');
+      tbody.innerHTML = "";
+
+      let todayRev = 0;
+      let totalRev = 0;
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      orders.forEach((ord, index) => {
+        if (ord.status === 'Confirmed') {
+          totalRev += ord.amount;
+          if (ord.date === todayStr) {
+            todayRev += ord.amount;
+          }
+        }
+
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td><strong>${ord.id}</strong><br><small>${ord.timestamp}</small></td>
+          <td>${ord.punter}</td>
+          <td>${ord.count} pick(s)</td>
+          <td>₦${ord.amount}</td>
+          <td><span style="color: ${ord.status === 'Confirmed' ? 'green' : 'orange'}; font-weight: bold;">${ord.status}</span></td>
+          <td>
+            ${ord.status === 'Pending' ? 
+              `<button class="btn-confirm" onclick="confirmPayment(${index})">Confirm & Generate Ticket</button>` : 
+              `<code>${generateTicketCode(ord.indices)}</code>`}
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+
+      document.getElementById('todayRevenue').innerText = `₦${todayRev}`;
+      document.getElementById('totalRevenue').innerText = `₦${totalRev}`;
+    }
+
+    function confirmPayment(index) {
+      let orders = JSON.parse(localStorage.getItem('fj_orders') || '[]');
+      orders[index].status = 'Confirmed';
+      localStorage.setItem('fj_orders', JSON.stringify(orders));
+      loadOrdersAndRevenue();
+    }
+
+    function generateTicketCode(indices) {
+      const encoded = btoa(JSON.stringify(indices));
+      return `${TICKET_SECRET}${encoded}`;
+    }
+
+    function shuffleArray(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+    }
+
+    function activateEngine() {
+      const rows = document.querySelectorAll('.match-row');
+      let compiledMatches = [];
+
+      rows.forEach(row => {
+        const date = row.querySelector('.m-date').value;
+        const time = row.querySelector('.m-time').value;
+        const teams = row.querySelector('.m-teams').value.trim();
+        const fortune = row.querySelector('.m-fortune').value.trim();
+
+        if (teams) {
+          const formattedEntry = `[${date || 'TBD'} ${time || ''}] ${teams} — Prediction: ${fortune || 'N/A'}`;
+          compiledMatches.push(formattedEntry);
+        }
+      });
+
+      if (compiledMatches.length === 0) {
+        alert("Please enter at least one match with team details.");
+        return;
+      }
+
+      shuffleArray(compiledMatches);
+      localStorage.setItem('fj_matches', JSON.stringify(compiledMatches));
+      
+      document.getElementById('engineStatus').innerText = 
+        `Engine Active! ${compiledMatches.length} matches formatted, shuffled, and ready.`;
+    }
+  </script>
+</body>
+</html>
