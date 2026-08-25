@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Redeem Ticket - Fortune Jackpot</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; max-width: 600px; }
+    .card { border: 1px solid #ccc; padding: 15px; margin-bottom: 15px; border-radius: 5px; }
+    label { font-weight: bold; }
+    .nav { margin-bottom: 20px; }
+    .nav a { margin-right: 15px; font-weight: bold; text-decoration: none; color: #0066cc; }
+    .notice { color: #d9534f; font-size: 0.9em; margin-top: 10px; }
+    .status-badge { color: green; font-size: 0.8em; margin-left: 8px; }
+    ul { background: #f9f9f9; padding: 15px 30px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+  <div class="nav">
+    <a href="index.html">Play (Home)</a>
+    <a href="redeem.html">Redeem Ticket</a>
+    <a href="admin.html">Admin Setup</a>
+  </div>
+
+  <h2>Redeem Your Ticket</h2>
+
+  <div class="card">
+    <label for="ticketCodeInput">Enter Paid Ticket Code: <span id="autoSaveStatus" class="status-badge"></span></label><br><br>
+    <input type="text" id="ticketCodeInput" style="width: 70%; padding: 5px;" oninput="autoSaveCode()">
+    <button onclick="redeemTicket()">Reveal Matches</button>
+
+    <div id="resultsDisplay" style="margin-top: 15px;"></div>
+  </div>
+
+  <p class="notice">
+    <strong>Rules & Responsible Gambling:</strong><br>
+    • No refunds.<br>
+    • Try your luck.<br>
+    • Bet responsibly. Must be 18+.
+  </p>
+
+  <script>
+    const TICKET_SECRET = "FJ_KEY_";
+
+    function autoSaveCode() {
+      const code = document.getElementById('ticketCodeInput').value;
+      localStorage.setItem('fj_redeem_code', code);
+      
+      const status = document.getElementById('autoSaveStatus');
+      status.innerText = "Auto-saved";
+      setTimeout(() => { status.innerText = ""; }, 1200);
+    }
+
+    function loadSavedCode() {
+      const savedCode = localStorage.getItem('fj_redeem_code') || '';
+      document.getElementById('ticketCodeInput').value = savedCode;
+      
+      // Auto-redeem if code exists on refresh
+      if (savedCode.trim().length > 0) {
+        redeemTicket();
+      }
+    }
+
+    function redeemTicket() {
+      const activeMatches = JSON.parse(localStorage.getItem('fj_matches') || '[]');
+      const code = document.getElementById('ticketCodeInput').value.trim();
+      const display = document.getElementById('resultsDisplay');
+      display.innerHTML = "";
+
+      if (activeMatches.length === 0) {
+        display.innerHTML = "<p style='color:red;'>Engine is empty or no active matches configured.</p>";
+        return;
+      }
+
+      if (!code.startsWith(TICKET_SECRET)) {
+        display.innerHTML = "<p style='color:red;'>Invalid ticket code prefix!</p>";
+        return;
+      }
+
+      try {
+        const encoded = code.replace(TICKET_SECRET, "");
+        const indices = JSON.parse(atob(encoded));
+
+        let html = "<h4>Your Unlocked Predictions:</h4><ul>";
+        indices.forEach(idx => {
+          if (activeMatches[idx]) {
+            html += `<li><strong>Match #${idx + 1}:</strong> ${activeMatches[idx]}</li>`;
+          }
+        });
+        html += "</ul>";
+        display.innerHTML = html;
+      } catch (e) {
+        display.innerHTML = "<p style='color:red;'>Corrupted or invalid code format.</p>";
+      }
+    }
+
+    // Auto-load inputs and reveal results on page visit
+    loadSavedCode();
+  </script>
+</body>
+</html>
