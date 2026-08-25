@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Fortune Jackpot Selector</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; max-width: 600px; }
+    .card { border: 1px solid #ccc; padding: 15px; margin-bottom: 15px; border-radius: 5px; }
+    .hidden { display: none; }
+    label { font-weight: bold; }
+    .nav { margin-bottom: 20px; }
+    .nav a { margin-right: 15px; font-weight: bold; text-decoration: none; color: #0066cc; }
+    .notice { color: #d9534f; font-size: 0.9em; margin-top: 10px; }
+    .status-badge { color: green; font-size: 0.8em; margin-left: 8px; }
+    .btn-pay { background: #25D366; color: white; font-weight: bold; padding: 10px 18px; border: none; border-radius: 5px; cursor: pointer; font-size: 1em; width: 100%; }
+    input[type="text"], input[type="number"], select { width: 100%; padding: 8px; margin-top: 5px; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+
+  <div class="nav">
+    <a href="index.html">Play (Home)</a>
+    <a href="redeem.html">Redeem Ticket</a>
+    <a href="admin.html">Admin Setup</a>
+  </div>
+
+  <h2>Fortune Jackpot Selector</h2>
+
+  <div class="card">
+    <p id="availableCountText">Loading available matches...</p>
+  </div>
+
+  <div class="card">
+    <h3>Select Your Fortunes <span id="autoSaveStatus" class="status-badge"></span></h3>
+    <p>Cost: ₦100 per match selection.</p>
+
+    <label for="punterName">Your Name / WhatsApp Phone:</label>
+    <input type="text" id="punterName" placeholder="e.g. John Doe (+234...)" oninput="autoSaveAndCalculate()"><br><br>
+    
+    <label for="pickMode">Selection Mode:</label>
+    <select id="pickMode" onchange="handleModeChange()">
+      <option value="random">Random Pick</option>
+      <option value="manual">Manual Selection</option>
+    </select>
+
+    <br><br>
+
+    <div id="randomContainer">
+      <label for="randomCount">How many fortunes to buy?</label>
+      <input type="number" id="randomCount" min="1" value="1" oninput="autoSaveAndCalculate()">
+    </div>
+
+    <div id="manualContainer" class="hidden">
+      <label for="manualPicks">Enter Match Numbers (comma-separated, e.g., 1, 3, 5):</label><br>
+      <input type="text" id="manualPicks" placeholder="1, 4, 7" oninput="autoSaveAndCalculate()">
+    </div>
+
+    <p style="font-size: 1.2em;"><strong>Total Cost: <span id="totalCost">₦100</span></strong></p>
+    
+    <button class="btn-pay" onclick="proceedToPay()">Proceed to Pay & Get Ticket</button>
+  </div>
+
+  <p class="notice">
+    <strong>Rules & Responsible Gambling:</strong><br>
+    • No refunds.<br>
+    • Try your luck.<br>
+    • Bet responsibly. Must be 18+.
+  </p>
+
+  <script>
+    const ADMIN_WHATSAPP_NUMBER = "2340000000000"; // Replace with your phone number (with country code, no +)
+    let activeMatches = JSON.parse(localStorage.getItem('fj_matches') || '[]');
+
+    function shuffleArray(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+    }
+
+    function initPage() {
+      const statusText = document.getElementById('availableCountText');
+      if (activeMatches.length === 0) {
+        statusText.innerHTML = "<strong>No active matches available right now. Please check back later.</strong>";
+      } else {
+        statusText.innerHTML = `<strong>${activeMatches.length}</strong> matches available for today's draw!`;
+        document.getElementById('randomCount').max = activeMatches.length;
+      }
+      loadSavedState();
+    }
+
+    function handleModeChange() {
+      toggleModeDisplay();
+      autoSaveAndCalculate();
+    }
+
+    function toggleModeDisplay() {
+      const mode = document.getElementById('pickMode').value;
+      if (mode === 'random') {
+        document.getElementById('randomContainer').classList.remove('hidden');
+        document.getElementById('manualContainer').classList.add('hidden');
+      } else {
+        document.getElementById('randomContainer').classList.add('hidden');
+        document.getElementById('manualContainer').classList.remove('hidden');
+      }
+    }
+
+    function getSelectedIndices() {
+      const mode = document.getElementById('pickMode').value;
+      let selected = [];
+
+      if (mode === 'random') {
+        const count = parseInt(document.getElementById('randomCount').value) || 0;
+        const validCount = Math.min(count, activeMatches.length);
+        let available = activeMatches.map((_, index) => index);
+        shuffleArray(available);
+        selected = available.slice(0, validCount);
+      } else {
+        const rawPicks = document.getElementById('manualPicks').value;
+        const numbers = rawPicks.split(',').map(n => parseInt(n.trim()) - 1);
+        selected = [...new Set(numbers)].filter(n => !isNaN(n) && n >= 0 && n < activeMatches.length);
+      }
+      return selected;
+    }
+
+    function autoSaveAndCalculate() {
+      const mode = document.getElementById('pickMode').value;
+      const randomCount = document.getElementById('randomCount').value;
+      const manualPicks = document.getElementById('manualPicks').value;
+      const punterName = document.getElementById('punterName').value;
+
+      const userState = { mode, randomCount, manualPicks, punterName };
+      localStorage.setItem('fj_punter_state', JSON.stringify(userState));
+
+      const indices = getSelectedIndices();
+      const cost = indices.length * 100;
+      document.getElementById('totalCost').innerText = `₦${cost}`;
+
+      showSaveIndicator();
+    }
+
+    function loadSavedState() {
+      const saved = JSON.parse(localStorage.getItem('fj_punter_state') || '{}');
+      if (saved.mode) document.getElementById('pickMode').value = saved.mode;
+      if (saved.randomCount) document.getElementById('randomCount').value = saved.randomCount;
+      if (saved.manualPicks) document.getElementById('manualPicks').value = saved.manualPicks;
+      if (saved.punterName) document.getElementById('punterName').value = saved.punterName;
+
+      toggleModeDisplay();
+      
+      const indices = getSelectedIndices();
+      const cost = indices.length * 100;
+      document.getElementById('totalCost').innerText = `₦${cost}`;
+    }
+
+    function showSaveIndicator() {
+      const status = document.getElementById('autoSaveStatus');
+      status.innerText = "Auto-saved";
+      setTimeout(() => { status.innerText = ""; }, 1200);
+    }
+
+    function proceedToPay() {
+      const name = document.getElementById('punterName').value.trim();
+      if (!name) {
+        alert("Please enter your Name or Phone number first.");
+        return;
+      }
+
+      const indices = getSelectedIndices();
+      if (indices.length === 0) {
+        alert("Please select at least 1 valid match.");
+        return;
+      }
+
+      const cost = indices.length * 100;
+      const mode = document.getElementById('pickMode').value;
+      const dateStr = new Date().toISOString().split('T')[0];
+
+      // Create new transaction record for Admin
+      const order = {
+        id: "ORD_" + Date.now(),
+        punter: name,
+        date: dateStr,
+        amount: cost,
+        count: indices.length,
+        indices: indices,
+        status: "Pending",
+        timestamp: new Date().toLocaleTimeString()
+      };
+
+      let pendingOrders = JSON.parse(localStorage.getItem('fj_orders') || '[]');
+      pendingOrders.push(order);
+      localStorage.setItem('fj_orders', JSON.stringify(pendingOrders));
+
+      // Build WhatsApp payload
+      const modeDetail = mode === 'random' ? `Random (${indices.length} picks)` : `Manual Picks (${document.getElementById('manualPicks').value})`;
+      const message = `Hello Admin, I want to pay for Fortune Jackpot!%0A%0A*Name/Phone:* ${name}%0A*Order ID:* ${order.id}%0A*Selection:* ${modeDetail}%0A*Amount Due:* ₦${cost}%0A%0APlease provide payment details and ticket code.`;
+
+      const whatsappUrl = `https://wa.me/${ADMIN_WHATSAPP_NUMBER}?text=${message}`;
+      
+      // Open WhatsApp and redirect to redeem ticket page
+      window.open(whatsappUrl, '_blank');
+      window.location.href = 'redeem.html';
+    }
+
+    initPage();
+  </script>
+</body>
+</html>
